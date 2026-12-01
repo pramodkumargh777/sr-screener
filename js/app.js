@@ -417,7 +417,7 @@ async function runScreening({ limit = Infinity, retryFailed = false } = {}) {
     try {
       const res = await chat({
         baseUrl: s.baseUrl, apiKey, model: s.model, messages, signal, limiter,
-        maxTokens: Math.max(5000, batch.length * 500), temperature: 0,
+        maxTokens: Math.max(5000, batch.length * 500), timeoutMs: 60000 + batch.length * 8000, temperature: 0,
         onRetry: ({ attempt, error, waitMs }) => log(`Retry ${attempt} in ${Math.round(waitMs / 1000)}s: ${error}`, 'warn'),
       });
       content = res.content;
