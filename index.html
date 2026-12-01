@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="description" content="Free, open-source AI-assisted title and abstract screener for systematic reviews and meta-analyses.">
+<title>SR Screener — title &amp; abstract screening</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/styles.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <img src="assets/favicon.svg" alt="" width="28" height="28">
+    <div>
+      <h1>SR Screener</h1>
+      <p>Title &amp; abstract screening for systematic reviews</p>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <span id="modelTag" class="model-tag" title="Model and key come from the .env file"></span>
+    <span id="saveState" class="muted small" aria-live="polite"></span>
+    <button class="btn ghost" id="btnOpenProject" title="Open a saved project file (.json)">Open project</button>
+    <button class="btn ghost" id="btnSaveProject" title="Download this project, including decisions, as a .json file">Save project</button>
+    <button class="btn ghost danger-text" id="btnNewProject">New project</button>
+    <input type="file" id="projectFile" accept=".json,application/json" hidden>
+  </div>
+</header>
+
+<nav class="steps" role="tablist" aria-label="Workflow steps">
+  <button role="tab" data-step="import" aria-selected="true"><span>1</span>Import</button>
+  <button role="tab" data-step="criteria"><span>2</span>Eligibility</button>
+  <button role="tab" data-step="screen"><span>3</span>Screen</button>
+  <button role="tab" data-step="results"><span>4</span>Results &amp; export</button>
+</nav>
+
+<main>
+  <!-- STEP 1: IMPORT -->
+  <section class="panel" id="step-import" role="tabpanel">
+    <div class="panel-head">
+      <h2>Import search results</h2>
+      <p class="muted">CSV, TSV, Excel (.xlsx), RIS or PubMed (.nbib / MEDLINE). Files are read in your browser and are not uploaded anywhere.</p>
+    </div>
+    <label class="dropzone" id="dropzone" tabindex="0">
+      <input type="file" id="fileInput" accept=".csv,.tsv,.txt,.xlsx,.ris,.nbib" hidden>
+      <strong>Drop a file here</strong> or <u>browse</u>
+      <span class="muted small">PubMed, Scopus, Web of Science, Embase, EndNote, Zotero, Rayyan and Covidence exports all work</span>
+    </label>
+
+    <div id="importDetails" hidden>
+      <div class="stats" id="importStats"></div>
+      <h3>Column mapping</h3>
+      <p class="muted small">We guessed the columns. Title is required; abstracts make screening far more accurate.</p>
+      <div class="grid-4" id="mapping"></div>
+
+      <div class="callout" id="pubmedBox" hidden>
+        <div>
+          <strong>Abstracts are missing for <span id="missingAbs"></span> records.</strong>
+          <p class="small">PubMed CSV exports don't contain abstracts. We can fetch abstracts, publication types and MeSH terms for records that have a PMID, free from NCBI.</p>
+          <details class="small"><summary>Optional NCBI settings</summary>
+            <div class="grid-2">
+              <label>NCBI API key (faster)<input type="text" id="ncbiKey" autocomplete="off" spellcheck="false"></label>
+              <label>Contact email (NCBI recommends)<input type="email" id="ncbiEmail" autocomplete="email"></label>
+            </div>
+          </details>
+        </div>
+        <div class="callout-actions">
+          <button class="btn primary" id="btnFetchPubmed">Fetch abstracts</button>
+          <span class="small muted" id="pubmedProgress"></span>
+        </div>
+      </div>
+
+      <h3>Preview</h3>
+      <div class="table-wrap"><table class="data" id="previewTable"></table></div>
+      <div class="panel-foot"><button class="btn primary" data-goto="criteria">Continue to eligibility criteria →</button></div>
+    </div>
+  </section>
+
+  <!-- STEP 2: CRITERIA -->
+  <section class="panel" id="step-criteria" role="tabpanel" hidden>
+    <div class="panel-head row-between">
+      <div>
+        <h2>Eligibility criteria</h2>
+        <p class="muted">One criterion per line. Each gets an ID (I1, I2… / E1, E2…) that is used as the exclusion reason.</p>
+      </div>
+      <div class="btn-row">
+        <button class="btn ghost small" id="btnExample">Load example</button>
+        <button class="btn ghost small" id="btnExportProtocol">Export criteria</button>
+        <button class="btn ghost small" id="btnImportProtocol">Import criteria</button>
+        <input type="file" id="protocolFile" accept=".json" hidden>
+      </div>
+    </div>
+    <div class="grid-2">
+      <label>Review title<input type="text" id="projectName" placeholder="e.g. Induction of labour outcomes in women with obesity"></label>
+      <label>Review question / PICO <span class="muted small">(optional, gives the model context)</span><input type="text" id="question" placeholder="e.g. In pregnant women with obesity, how does induction of labour affect caesarean delivery?"></label>
+    </div>
+    <div class="grid-2">
+      <label>Inclusion criteria <span class="muted small">(all must be met)</span>
+        <textarea id="inclusion" rows="9" placeholder="Pregnant women with obesity (BMI ≥30)&#10;Induction of labour as intervention or exposure&#10;Reports maternal or neonatal outcomes&#10;Primary research: RCT, cohort, case-control"></textarea>
+      </label>
+      <label>Exclusion criteria <span class="muted small">(any one excludes)</span>
+        <textarea id="exclusion" rows="9" placeholder="Animal or in-vitro studies&#10;Reviews, editorials, letters, comments&#10;Case reports or case series&#10;Population not pregnant women"></textarea>
+      </label>
+    </div>
+    <div class="criteria-preview" id="criteriaPreview"></div>
+    <label>Additional guidance for the screener <span class="muted small">(optional)</span>
+      <textarea id="notes" rows="2" placeholder="e.g. Conference abstracts are acceptable if they report outcomes. Treat 'overweight' alone as not meeting I1."></textarea>
+    </label>
+
+    <h3>Automatic pre-screening rules <span class="muted small">(applied before the AI, no API calls)</span></h3>
+    <div class="grid-4">
+      <label class="check"><input type="checkbox" id="ruleDup" checked> Remove duplicates (DOI / PMID / title)</label>
+      <label>Published from<input type="number" id="ruleYearFrom" min="1800" max="2100" placeholder="any"></label>
+      <label>Published to<input type="number" id="ruleYearTo" min="1800" max="2100" placeholder="any"></label>
+      <label class="check"><input type="checkbox" id="ruleNonResearch" checked> Exclude replies / errata / retractions</label>
+    </div>
+    <label>Exclude if title or publication type contains <span class="muted small">(comma-separated, case-insensitive; leave empty to let the AI decide)</span>
+      <input type="text" id="ruleKeywords" placeholder="e.g. erratum, retraction, corrigendum, protocol for">
+    </label>
+    <div class="panel-foot"><button class="btn primary" data-goto="screen">Continue to screening →</button></div>
+  </section>
+
+  <!-- STEP 3: SCREEN -->
+  <section class="panel" id="step-screen" role="tabpanel" hidden>
+    <div class="panel-head">
+      <h2>Screen</h2>
+      <p class="muted">Run a pilot on a few records first to check the decisions, then screen everything. Progress is saved automatically — you can close the tab and resume.</p>
+    </div>
+    <div id="preflight" class="preflight"></div>
+    <label class="inline-select">Records the AI marks “uncertain”
+      <select id="uncertainAs">
+        <option value="include">Include for full-text review (recommended, conservative)</option>
+        <option value="separate">Keep as a separate “Uncertain” list for manual review</option>
+        <option value="exclude">Exclude</option>
+      </select>
+    </label>
+    <div class="btn-row">
+      <button class="btn" id="btnPilot">Pilot: screen 20</button>
+      <button class="btn primary" id="btnRun">Screen all remaining</button>
+      <button class="btn" id="btnPause" disabled>Pause</button>
+      <button class="btn ghost" id="btnRetry">Retry failed</button>
+      <button class="btn ghost danger-text" id="btnReset">Clear AI decisions</button>
+    </div>
+    <div class="progress-wrap" id="progressWrap" hidden>
+      <div class="progress"><div class="bar" id="progressBar"></div></div>
+      <div class="row-between small"><span id="progressText"></span><span id="etaText" class="muted"></span></div>
+    </div>
+    <div class="stats" id="liveStats"></div>
+    <h3>Activity</h3>
+    <ol class="log" id="log" aria-live="polite"></ol>
+  </section>
+
+  <!-- STEP 4: RESULTS -->
+  <section class="panel" id="step-results" role="tabpanel" hidden>
+    <div class="panel-head row-between">
+      <div>
+        <h2>Results</h2>
+        <p class="muted">Check the decisions and change any you disagree with. Your changes are marked “Reviewer” in the exports.</p>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" id="btnXlsx">Excel (.xlsx)</button>
+        <button class="btn primary" id="btnDocx">Word (.docx)</button>
+        <div class="menu">
+          <button class="btn" id="btnCsvMenu" aria-haspopup="true" aria-expanded="false">CSV ▾</button>
+          <div class="menu-list" id="csvMenu" hidden>
+            <button data-csv="all">All records with decisions</button>
+            <button data-csv="included">Included only</button>
+            <button data-csv="excluded">Excluded with reasons</button>
+            <button data-csv="uncertain">Uncertain only</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="banner" id="staleBanner" hidden></div>
+    <div class="stats" id="resultStats"></div>
+    <div class="reasons" id="reasonBars"></div>
+    <div class="toolbar">
+      <div class="seg" id="filterSeg" role="group" aria-label="Filter">
+        <button data-filter="all" class="on">All</button>
+        <button data-filter="include">Included</button>
+        <button data-filter="exclude">Excluded</button>
+        <button data-filter="uncertain">Uncertain</button>
+        <button data-filter="error">Failed</button>
+        <button data-filter="pending">Not screened</button>
+        <button data-filter="reviewer">Changed by me</button>
+      </div>
+      <input type="search" id="search" placeholder="Search title or ID…" aria-label="Search">
+    </div>
+    <div class="table-wrap"><table class="data results" id="resultsTable"></table></div>
+    <div class="pager" id="pager"></div>
+  </section>
+</main>
+
+<footer class="foot small muted">
+  AI screening assists — it does not replace — human reviewers. Verify a sample of decisions and report AI use in your methods (PRISMA 2020).
+  · <a href="https://github.com/" id="repoLink" target="_blank" rel="noopener">Source &amp; docs</a> · MIT licence
+</footer>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<dialog id="detailDialog">
+  <form method="dialog">
+    <h3 id="dlgTitle"></h3>
+    <div id="dlgBody" class="small"></div>
+    <div class="btn-row end"><button class="btn">Close</button></div>
+  </form>
+</dialog>
+</body>
+</html>

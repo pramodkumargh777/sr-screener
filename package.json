@@ -1,0 +1,16 @@
+{
+  "name": "sr-screener",
+  "version": "1.0.0",
+  "description": "Free, open-source AI-assisted title and abstract screener for systematic reviews and meta-analyses.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "node scripts/build-config.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
